@@ -1,0 +1,8 @@
+requests
+aiohttp
+beautifulsoup4
+chardet
+python-dotenv
+openai
+nltk
+lxml
