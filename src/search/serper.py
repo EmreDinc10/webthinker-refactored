@@ -21,8 +21,10 @@ def extract_relevant_info_serper(search_results: dict) -> list:
     if 'organic' in search_results:
         for i, result in enumerate(search_results['organic']):
             site_name = ''
+            url = result.get('link', '')
+            
             try:
-                site_name = urlparse(result.get('link', '')).netloc
+                site_name = urlparse(url).netloc
             except Exception as e:
                 logger.debug(f"Could not extract netloc from URL: {str(e)}")
 
@@ -41,11 +43,11 @@ def extract_relevant_info_serper(search_results: dict) -> list:
 async def google_serper_search_async(query: str, timeout: int = 20) -> dict:
     """
     Performs an asynchronous search using the Google Serper API.
-    
+
     Args:
         query: Search query string.
         timeout: Request timeout in seconds.
-        
+
     Returns:
         Dictionary of search results or an empty dictionary on failure.
     """
@@ -55,7 +57,8 @@ async def google_serper_search_async(query: str, timeout: int = 20) -> dict:
         return {}
 
     url = "https://google.serper.dev/search"
-    payload = json.dumps({"q": query})
+    payload_dict = {"q": query}
+    payload = json.dumps(payload_dict)
     headers = {
         'X-API-KEY': api_key,
         'Content-Type': 'application/json'

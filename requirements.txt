@@ -6,3 +6,7 @@ python-dotenv
 openai
 nltk
 lxml
+playwright
+readability-lxml
+markdownify
+mcp[cli]

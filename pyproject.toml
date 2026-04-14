@@ -1,0 +1,39 @@
+[build-system]
+requires = ["setuptools>=61.0", "wheel"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "webthinker-refactored"
+version = "0.1.0"
+description = "Deep web research agent with native tool calling (search, fetch, report)."
+requires-python = ">=3.11"
+dependencies = [
+    "requests",
+    "aiohttp",
+    "beautifulsoup4",
+    "chardet",
+    "python-dotenv",
+    "openai>=1.0.0",
+    "nltk",
+    "lxml",
+    "playwright",
+    "readability-lxml",
+    "markdownify",
+    "mcp[cli]",
+]
+
+[project.optional-dependencies]
+api = [
+    "fastapi>=0.115.0",
+    "uvicorn[standard]>=0.32.0",
+]
+
+[project.scripts]
+webthinker = "main:cli_main"
+
+[tool.setuptools.packages.find]
+where = ["."]
+include = ["src*"]
+
+[tool.setuptools]
+py-modules = ["config", "main", "api", "search_agent_runner", "mcp_server"]

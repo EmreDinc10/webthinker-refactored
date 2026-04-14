@@ -1,4 +1,5 @@
 import logging
+import time
 from typing import List, Dict, Optional, Tuple
 import string
 import re
@@ -10,6 +11,11 @@ import aiohttp
 import asyncio
 import chardet
 from config import config
+from src.search.github_api import fetch_github_issue_markdown, parse_github_issue_url
+
+from playwright.async_api import async_playwright, TimeoutError as PlaywrightTimeoutError
+from readability import Document
+import markdownify
 
 logger = logging.getLogger(__name__)
 
@@ -169,6 +175,48 @@ async def handle_native_html_extraction(url: str, session: aiohttp.ClientSession
         else:
             return soup.get_text(separator=' ', strip=True)
 
+async def handle_local_playwright_extraction(url: str, keep_links: bool) -> str:
+    """Fetches and converts webpage to markdown using Playwright, Readability, and Markdownify locally."""
+    try:
+        async with async_playwright() as p:
+            browser = await p.chromium.launch(headless=True)
+            context = await browser.new_context(
+                user_agent="Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/115.0.0.0 Safari/537.36",
+                viewport={'width': 1920, 'height': 1080}
+            )
+            # Block media to save bandwidth/time
+            await context.route("**/*", lambda route: route.abort() if route.request.resource_type in ["image", "media", "font"] else route.continue_())
+            page = await context.new_page()
+            
+            # Wait until network idle avoids anti-bot locks
+            await page.goto(url, wait_until="networkidle", timeout=20000)
+            await page.wait_for_timeout(1500)
+            
+            html_content = await page.content()
+            await browser.close()
+            
+            # Check against simple blocks
+            html_lower = html_content.lower()
+            if any(indicator in html_lower for indicator in ERROR_INDICATORS):
+                return "Error extracting content natively: Server blocked or returned minimal content."
+
+            # Fast content extraction using Readability
+            doc = Document(html_content)
+            clean_html = doc.summary()
+            
+            # Convert the clean HTML into Markdown
+            strip_links = [] if keep_links else ['a']
+            markdown_text = markdownify.markdownify(clean_html, heading_style="ATX", strip=strip_links)
+            
+            return markdown_text.strip()
+            
+    except PlaywrightTimeoutError:
+        logger.error(f"Playwright timeout fetching {url}")
+        return f"Error fetching {url}: Request timed out."
+    except Exception as e:
+        logger.error(f"Playwright error extracting {url}: {str(e)}")
+        return f"Error extracting content natively: {str(e)}"
+
 async def extract_text_from_url_async(
     url: str, 
     session: aiohttp.ClientSession, 
@@ -176,12 +224,18 @@ async def extract_text_from_url_async(
     snippet: Optional[str] = None, 
     keep_links: bool = False
 ) -> str:
-    """Async router for fetching webpage text utilizing either native or Jina methodologies."""
+    """Async router for fetching webpage text utilizing either Playwright or Jina methodologies."""
     try:
-        if use_jina and config.JINA_API_KEY:
+        if parse_github_issue_url(url):
+            github_text = await fetch_github_issue_markdown(url, session)
+            if github_text and not github_text.startswith("Error fetching GitHub issue via API"):
+                text = github_text
+            else:
+                text = github_text or ""
+        elif use_jina and config.JINA_API_KEY:
             text = await handle_jina_extraction(url, session, keep_links)
         else:
-            text = await handle_native_html_extraction(url, session, keep_links)
+            text = await handle_local_playwright_extraction(url, keep_links)
             
         if snippet:
             success, context = extract_snippet_with_context(text, snippet)

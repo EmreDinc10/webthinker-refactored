@@ -1,0 +1,11 @@
+.env
+node_modules
+.venv/
+__pycache__/
+*.pyc
+*.log
+webthinker_refactored.egg-info/
+dummy_output.txt
+batch_output_*.log
+workflow_log*.txt
+themes_cli_run.log
